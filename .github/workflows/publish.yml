@@ -1,31 +1,37 @@
-name: Publish to NPM
-
+name: Verify and release
 on:
   push:
-    tags:
-      - 'v*'
-
+    branches: [main, 'feat/**']
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Install Dependencies
-        run: npm install
-
-      - name: Publish to NPM
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version package.json)"
+          asset=$(npm pack --silent)
+          sha256sum "$asset" > SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "$tag" --notes 'Quota refresh and optional per-provider cost estimates.'
+          gh release upload "$tag" "$asset" SHA256SUMS
+          gh release edit "$tag" --draft=false
