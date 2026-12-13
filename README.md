@@ -1,5 +1,17 @@
 # dsh-credits
 
+本 fork 通过 [GitHub Releases](https://github.com/TTTPOB/dsh-credits/releases) 分发。额度卡标题栏可随时刷新，查询失败时也能重试。
+
+价格估算默认关闭。在「额度与消耗 → 模型单价」切换「默认计算价格」，或选择计价渠道后将「当前渠道计价」设为「跟随默认 / 启用 / 关闭」，然后保存。渠道设置优先于默认值。配置示例：
+
+~~~yaml
+pricingEnabled: false
+providerPricing:
+  metered: true
+~~~
+
+仅启用的渠道参与会话和累计金额估算。当前渠道关闭时隐藏金额、单价提示和累计胶囊，仍保留额度、全会话 Token 和 TPS。下方 npm 安装说明针对上游版本。
+
 [![npm version](https://img.shields.io/npm/v/dsh-credits.svg)](https://www.npmjs.com/package/dsh-credits)
 
 DeepSeek Harness（Web / 官方桌面版）额度插件：在输入框下方显示账户额度与本会话估算消耗；右下角另有可拖动的累计消耗胶囊。设置在侧栏「额度与消耗」（最后一项，圆形 ¥ 图标），分成多张可折叠卡片。

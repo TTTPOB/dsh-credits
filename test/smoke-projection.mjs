@@ -40,7 +40,7 @@ assert.equal(resolveModelPrice(channelConfig, 'deepseek-v4-pro', scheduleStart, 
 assert.equal(resolveModelPrice(channelConfig, 'deepseek-v4-pro', scheduleStart, 'personal').cacheMiss, 0.5, 'schedule start is inclusive')
 assert.notEqual(resolveModelPrice(channelConfig, 'deepseek-v4-pro', scheduleEnd, 'personal').cacheMiss, 0.5, 'schedule end is exclusive')
 assert.equal(resolveModelPrice({ ...channelConfig, providerPrices: {} }, 'deepseek-v4-pro', scheduleStart).cacheMiss, 0.5, 'explicit schedules override pinned official pricing')
-const tinyProjection = makeCostProjection({ currency: 'CNY', providerPrices: { work: { custom: { cacheHit: 0, cacheMiss: 0.2, output: 0 } } } })
+const tinyProjection = makeCostProjection({ pricingEnabled: true, currency: 'CNY', providerPrices: { work: { custom: { cacheHit: 0, cacheMiss: 0.2, output: 0 } } } })
 const tinyState = tinyProjection.init()
 for (let i = 0; i < 100; i++) tinyState.samples[i] = { t: scheduleStart, model: 'custom', provider: 'work', buckets: { uncachedInputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 } }
 assert.equal(tinyProjection.wire.view(tinyState).costByModel['work/custom'], 0.00002)
@@ -150,7 +150,7 @@ const usdChat = resolveModelPrice({
 }, 'deepseek-chat')
 assert.equal(usdChat.cacheMiss, 2, 'non-V4 models still use configured prices')
 
-const config = {
+const config = { pricingEnabled: true,
   currency: 'CNY',
   prices: {
     'deepseek-chat': { cacheHit: 0.2, cacheMiss: 2, output: 8 },
@@ -282,7 +282,7 @@ const pinnedListed = resolveModelPrice({
 }, 'deepseek-v4-flash', peak)
 assert.equal(pinnedListed.cacheMiss, 3, 'pinned V4 with listed-only config still uses the official peak table')
 
-let v4 = { currency: 'CNY', prices: {}, defaultPrices: { cacheHit: 0, cacheMiss: 0, output: 0 }, pricingEpoch: 0 }
+let v4 = { pricingEnabled: true, currency: 'CNY', prices: {}, defaultPrices: { cacheHit: 0, cacheMiss: 0, output: 0 }, pricingEpoch: 0 }
 const v4Def = makeCostProjection(() => v4)
 let v4State = v4Def.init()
 v4State = v4Def.apply(v4State, { type: 'request/header', data: { header: { config: { model: 'deepseek-v4-flash' } } } })

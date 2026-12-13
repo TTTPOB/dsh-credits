@@ -665,6 +665,8 @@ export const Config = Schema.object({
   showPopover: Schema.boolean().default(true),
   /** 底部统计条是否展示最近一次生成吞吐 TPS */
   showTps: Schema.boolean().default(true),
+  pricingEnabled: Schema.boolean().default(false),
+  providerPricing: Schema.dict(Schema.boolean()).default({}),
   /** 旧版兼容字段；仅在没有 providerQuotas 的旧配置中作为默认源。 */
   provider: Schema.string().default('deepseek'),
   /** 显式 DeepSeek API 密钥; 留空则走 apiKeyRef(credentials / 环境变量) */
@@ -1684,6 +1686,8 @@ export function apply(ctx, config) {
     showCapsule: config.showCapsule !== false,
     showPopover: config.showPopover !== false,
     showTps: config.showTps !== false,
+    pricingEnabled: config.pricingEnabled === true,
+    providerPricing: { ...config.providerPricing },
     provider: config.provider ?? 'deepseek',
     apiKey: config.apiKey ?? '',
     apiKeyRef: config.apiKeyRef ?? 'DEEPSEEK_API_KEY',
@@ -2586,6 +2590,8 @@ export function apply(ctx, config) {
       showCapsule: runtimeConfig.showCapsule !== false,
       showPopover: runtimeConfig.showPopover !== false,
       showTps: runtimeConfig.showTps !== false,
+      pricingEnabled: runtimeConfig.pricingEnabled === true,
+      providerPricing: { ...runtimeConfig.providerPricing },
       provider: runtimeConfig.provider,
       hasCustomKey: Boolean(runtimeConfig.apiKey) || runtimeConfig.apiKeyRef === legacyKeyRef('apiKey'),
       apiKeyMasked: maskKey(runtimeConfig.apiKey),
@@ -2688,6 +2694,8 @@ export function apply(ctx, config) {
         showCapsule: runtimeConfig.showCapsule !== false,
         showPopover: runtimeConfig.showPopover !== false,
         showTps: runtimeConfig.showTps !== false,
+        pricingEnabled: runtimeConfig.pricingEnabled === true,
+        providerPricing: { ...runtimeConfig.providerPricing },
         fetchedAt: view.fetchedAt,
         refreshIntervalMs: runtimeConfig.refreshIntervalMs,
         clientPollIntervalMs: runtimeConfig.clientPollIntervalMs,
@@ -2853,6 +2861,8 @@ export function apply(ctx, config) {
               if (typeof body.timeoutMs === 'number' && body.timeoutMs >= 1000) nextConfig.timeoutMs = body.timeoutMs
               if (typeof body.currency === 'string' && body.currency.trim()) nextConfig.currency = normalizePricingCurrency(body.currency)
               if (body.prices !== undefined) nextConfig.prices = PricesInput.parse(body.prices)
+              if (body.pricingEnabled !== undefined) nextConfig.pricingEnabled = z.boolean().parse(body.pricingEnabled)
+              if (body.providerPricing !== undefined) nextConfig.providerPricing = z.record(z.string(), z.boolean()).parse(body.providerPricing)
               if (body.providerPrices !== undefined) nextConfig.providerPrices = z.record(z.string(), PricesInput).parse(body.providerPrices)
               if (body.defaultPrices !== undefined) {
                 if (!body.defaultPrices || typeof body.defaultPrices !== 'object' || Array.isArray(body.defaultPrices)) throw new Error('default-prices-invalid')

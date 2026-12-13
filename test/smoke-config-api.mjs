@@ -932,7 +932,7 @@ assert.equal(resGetConfig.data.config.showPopover, true)
   const price = { cacheHit: 0, cacheMiss: 0.2, output: 0 }
   const period = { ...price, from: '2026-08-01T00:00:00Z', to: '2026-09-01T00:00:00Z' }
   const savedPrices = { work: { custom: { ...price, schedules: [period] } } }
-  const saved = await invokeRoute('/query-credits/config', 'POST', { providerPrices: savedPrices, showTps: false })
+  const saved = await invokeRoute('/query-credits/config', 'POST', { pricingEnabled: true, providerPricing: { sub: false }, providerPrices: savedPrices, showTps: false })
   assert.equal(saved.data.ok, true)
   assert.deepEqual(configEntry.options.config.providerPrices, savedPrices)
   const beforeRejectedSave = (await invokeRoute('/query-credits/config', 'GET')).data.config
@@ -981,6 +981,8 @@ assert.equal(resGetConfig.data.config.showPopover, true)
   const restarted = (await invokeRoute('/query-credits/config', 'GET')).data.config
   assert.equal(restarted.showTps, false)
   assert.equal(restarted.showDock, false)
+  assert.equal(restarted.pricingEnabled, true)
+  assert.deepEqual(restarted.providerPricing, { sub: false })
   assert.deepEqual(restarted.providerPrices, savedPrices)
   console.log('durable save / restart / failed write / price validation passed')
   console.log('ALL CONFIG API TESTS PASSED')

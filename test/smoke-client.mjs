@@ -252,7 +252,7 @@ function installFetch(balancePayload) {
     if (href.includes('/query-credits/spend')) {
       return { ok: true, json: async () => ({ ...mockSpend }) }
     }
-    return { ok: true, json: async () => ({ holidayCalendar: HOLIDAY_CALENDAR, ...balancePayload() }) }
+    return { ok: true, json: async () => ({ pricingEnabled: true, holidayCalendar: HOLIDAY_CALENDAR, ...balancePayload() }) }
   }
 }
 
@@ -290,23 +290,23 @@ const props = {
       'tpsEstimatedTitle': '生成中：按流式字符数估算的实时速度，本步结束后会换成官方精确值',
       'tpsPendingTitle': '当前步骤生成中，显示的是上一步的速度',
       'tpsExactTitle': '本步平均输出速度（官方 usage 口径）',
-      'card.balanceTitle': '📊 账户余额',
-      'card.sessionTitle': '⚡ 本会话消耗',
+      'card.balanceTitle': '账户余额',
+      'card.sessionTitle': '本会话消耗',
       'card.total': '总额: ',
       'card.wallet': '{currency} 钱包',
       'card.topup': '充值 {amount}',
       'card.granted': '赠送 {amount}',
       'card.updated': '更新于 {time} · 每 {interval} 刷新',
-      'card.refreshHint': '💡 点击状态灯或卡片上的状态/百分比可立即刷新',
+      'card.refreshHint': '点击状态灯或卡片上的状态/百分比可立即刷新',
       'card.tokens': 'Token: 输入 {input} · 输出 {output}',
       'card.tokensHit': '命中: {hit} ({hitRate}%)',
       'card.noCost': '本会话暂未产生消耗',
-      'card.pricingHint': '💡 计价规则与单价请见右侧 [?]',
-      'tariff.peak': '梁文峰时刻',
-      'tariff.offPeak': '梁文谷时刻',
-      'tariff.peakTitle': '梁文峰时刻：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n梁文谷时刻：其余时段（含节假日、周末及调休补班周末）',
-      'tariff.offPeakTitle': '梁文峰时刻：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n梁文谷时刻：其余时段（含节假日、周末及调休补班周末）',
-      'pricing.title': '📋 DeepSeek V4 定价参考',
+      'card.pricingHint': '计价规则与单价请见右侧 [?]',
+      'tariff.peak': '高峰时段',
+      'tariff.offPeak': '低谷时段',
+      'tariff.peakTitle': '高峰时段：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n低谷时段：其余时段（含节假日、周末及调休补班周末）',
+      'tariff.offPeakTitle': '高峰时段：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n低谷时段：其余时段（含节假日、周末及调休补班周末）',
+      'pricing.title': 'DeepSeek V4 定价参考',
       'pricing.rateBadge': '每 1M tokens · {currency}',
       'pricing.hit': '命中 {price}',
       'pricing.miss': '未命中 {price}',
@@ -355,6 +355,8 @@ const props = {
 // 1. 验证绿色 (充足: 100.23 >= 10)
 renderToStaticMarkup(ReactMock.createElement(Comp, props))
 await new Promise((r) => setTimeout(r, 400))
+renderToStaticMarkup(ReactMock.createElement(Comp, props))
+await new Promise(resolve => setImmediate(resolve))
 const htmlGreen = renderToStaticMarkup(ReactMock.createElement(Comp, props))
 console.log('rendered (green):', htmlGreen)
 if (!htmlGreen.includes('100.23')) throw new Error('balance not rendered')
@@ -371,8 +373,8 @@ if (!code.includes('clamp(11px')) throw new Error('popover should use fluid type
 if (code.includes('min-width:440px')) throw new Error('popover min-width should not stay hardcoded at 440px')
 if (!htmlGreen.includes('dshqb_col')) throw new Error('dual column missing')
 if (!htmlGreen.includes('dshqb_vsep')) throw new Error('vertical separator missing')
-if (!htmlGreen.includes('📊 账户余额')) throw new Error('balance title missing')
-if (!htmlGreen.includes('⚡ 本会话消耗')) throw new Error('session title missing')
+if (!htmlGreen.includes('账户余额')) throw new Error('balance title missing')
+if (!htmlGreen.includes('本会话消耗')) throw new Error('session title missing')
 if (htmlGreen.includes('dshqb_card_settings_link')) throw new Error('settings link should not appear in hover card')
 if (htmlGreen.includes('打开偏好设置')) throw new Error('settings entry should not appear in hover card')
 if (htmlGreen.includes('title="插件设置"')) throw new Error('in-session settings gear should be removed')
@@ -382,7 +384,7 @@ if (!htmlGreen.includes('dshqb_card_hit')) throw new Error('hit container class 
 if (!htmlGreen.includes('命中: 60')) throw new Error('hit token count missing')
 if (!htmlGreen.includes('dshqb_pricing_wrap')) throw new Error('pricing wrap missing')
 if (!htmlGreen.includes('dshqb_pricing_popover')) throw new Error('pricing popover missing')
-if (!htmlGreen.includes('📋 DeepSeek V4 定价参考')) throw new Error('v4 pricing title missing')
+if (!htmlGreen.includes('DeepSeek V4 定价参考')) throw new Error('v4 pricing title missing')
 if (!htmlGreen.includes('deepseek-flash')) throw new Error('deepseek-flash model missing')
 if (!htmlGreen.includes('deepseek-v4-flash')) throw new Error('v4 flash model missing')
 if (!htmlGreen.includes('deepseek-v4-pro')) throw new Error('v4 pro model missing')
@@ -399,12 +401,12 @@ if (!htmlGreen.includes('CNY 钱包')) throw new Error('CNY wallet row missing')
 if (!htmlGreen.includes('USD 钱包')) throw new Error('USD wallet row missing')
 if (!htmlGreen.includes('$0.00')) throw new Error('zero USD wallet should still appear on card')
 if (!htmlGreen.includes('dshqb_card_badge_btn')) throw new Error('balance status badge should be a refresh button')
-if (!htmlGreen.includes('梁文峰时刻') && !htmlGreen.includes('梁文谷时刻')) throw new Error('tariff badge should show current peak/valley period')
+if (!htmlGreen.includes('高峰时段') && !htmlGreen.includes('低谷时段')) throw new Error('tariff badge should show current peak/valley period')
 if (htmlGreen.includes('dshqb_tariff_tooltip')) throw new Error('old tariff tooltip should be removed')
-if (!htmlGreen.includes('dshqb_hover_tip') || !htmlGreen.includes('梁文峰时刻：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00') || !htmlGreen.includes('梁文谷时刻：其余时段（含节假日、周末及调休补班周末）')) throw new Error('tariff badge should show the exact two-line Beijing-time tooltip')
-if (htmlGreen.includes('title="梁文峰时刻') || htmlGreen.includes('title="梁文谷时刻')) throw new Error('tariff tooltip should not duplicate as a native title')
+if (!htmlGreen.includes('dshqb_hover_tip') || !htmlGreen.includes('高峰时段：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00') || !htmlGreen.includes('低谷时段：其余时段（含节假日、周末及调休补班周末）')) throw new Error('tariff badge should show the exact two-line Beijing-time tooltip')
+if (htmlGreen.includes('title="高峰时段') || htmlGreen.includes('title="低谷时段')) throw new Error('tariff tooltip should not duplicate as a native title')
 if (!htmlGreen.includes('dshqb_tariff_badge dshqb_card_badge dshqb_card_badge_btn') && !htmlGreen.includes('dshqb_card_badge dshqb_card_badge_btn dshqb_tariff_badge')) throw new Error('tariff badge should use the same button format as status badges')
-if (htmlGreen.indexOf('梁文') > htmlGreen.indexOf('● 充足')) throw new Error('tariff badge should be left of balance status badge')
+if (htmlGreen.indexOf('时段') > htmlGreen.indexOf('● 充足')) throw new Error('tariff badge should be left of balance status badge')
 if (!htmlGreen.includes('余额 ¥100.23')) throw new Error('CNY preferred readout should hide empty extra currencies')
 if (!htmlGreen.includes('dshqb_cap')) throw new Error('spend capsule missing')
 if (!htmlGreen.includes('dshqb_cap_pill')) throw new Error('spend pill missing')
@@ -729,28 +731,28 @@ const opencodeRegs = []
 opencodeApi.apply(makeSlotCtx(opencodeRegs))
 const quotaDict = {
   'quota.readout': 'Go 额度 月 {monthly} · 周 {weekly} · 5h {rolling}',
-  'quota.cardTitle': '🧾 OpenCode Go 额度',
+  'quota.cardTitle': 'OpenCode Go 额度',
   'quota.remaining': '剩余 {percent}',
   'quota.rolling': '5 小时滚动',
   'quota.weekly': '每周',
   'quota.monthly': '每月',
   'quota.resets': '{time} 重置',
   'quota.unavailable': 'OpenCode Go 额度不可用',
-  'tariff.peak': '梁文峰时刻',
-  'tariff.offPeak': '梁文谷时刻',
-  'tariff.peakTitle': '梁文峰时刻：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n梁文谷时刻：其余时段（含节假日、周末及调休补班周末）',
-  'tariff.offPeakTitle': '梁文峰时刻：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n梁文谷时刻：其余时段（含节假日、周末及调休补班周末）',
+  'tariff.peak': '高峰时段',
+  'tariff.offPeak': '低谷时段',
+  'tariff.peakTitle': '高峰时段：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n低谷时段：其余时段（含节假日、周末及调休补班周末）',
+  'tariff.offPeakTitle': '高峰时段：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n低谷时段：其余时段（含节假日、周末及调休补班周末）',
   'btn.refreshQuota': '点击立即刷新 OpenCode Go 额度',
   'btn.refreshingQuota': '正在刷新 OpenCode Go 额度...',
   'status.sufficient': '充足',
   'status.warning': '偏低',
   'status.danger': '告急',
   'card.updated': '更新于 {time} · 每 {interval} 刷新',
-  'card.refreshHint': '💡 点击状态灯或卡片上的状态/百分比可立即刷新',
+  'card.refreshHint': '点击状态灯或卡片上的状态/百分比可立即刷新',
   'sessionCost': '本会话约 {amount}',
-  'card.sessionTitle': '⚡ 本会话消耗',
+  'card.sessionTitle': '本会话消耗',
   'card.noCost': '本会话暂未产生消耗',
-  'card.sessionHintQuota': '💡 本会话按设置单价估算，实际扣减以 Go 套餐窗口为准。',
+  'card.sessionHintQuota': '本会话按设置单价估算，实际扣减以 Go 套餐窗口为准。',
   'unit.minutes': '{n} 分钟',
   'unit.seconds': '{n} 秒',
   'model.unknown': '未知模型',
@@ -783,15 +785,15 @@ console.log('rendered (opencode-go):', htmlQuota)
 if (!htmlQuota.includes('data-dshqb-dock')) throw new Error('dock merge marker missing on readout')
 if (!htmlQuota.includes('data-dshqb-layout="own"')) throw new Error('default dock layout should be own line')
 if (!htmlQuota.includes('Go 额度 月 6% · 周 12% · 5h 9%')) throw new Error('opencode quota readout missing')
-if (!htmlQuota.includes('🧾 OpenCode Go 额度')) throw new Error('opencode quota card missing')
+if (!htmlQuota.includes('OpenCode Go 额度')) throw new Error('opencode quota card missing')
 if (!htmlQuota.includes('剩余 88%')) throw new Error('opencode remaining badge missing')
 if (!htmlQuota.includes('dshqb_quota_rows')) throw new Error('opencode quota rows missing')
 if (htmlQuota.includes('dshqb_pricing_wrap')) throw new Error('DeepSeek pricing must be hidden in opencode-go mode')
 if (!htmlQuota.includes('dshqb_quota_fill')) throw new Error('opencode quota progress fill missing')
 if (!htmlQuota.includes('dshqb_cap')) throw new Error('spend capsule missing in opencode-go mode')
 if (!htmlQuota.includes('dshqb_card_badge_btn')) throw new Error('quota remaining badge should be a refresh button')
-  if (!htmlQuota.includes('梁文峰时刻') && !htmlQuota.includes('梁文谷时刻')) throw new Error('quota tariff badge should show current peak/valley period')
-  if (htmlQuota.indexOf('梁文') > htmlQuota.indexOf('剩余 88%')) throw new Error('quota tariff badge should be left of remaining badge')
+  if (!htmlQuota.includes('高峰时段') && !htmlQuota.includes('低谷时段')) throw new Error('quota tariff badge should show current peak/valley period')
+  if (htmlQuota.indexOf('时段') > htmlQuota.indexOf('剩余 88%')) throw new Error('quota tariff badge should be left of remaining badge')
 if (!htmlQuota.includes('dshqb_quota_pct_btn')) throw new Error('quota percent should be a refresh button')
 console.log('OPENCODE CLIENT SMOKE TEST PASSED')
 
@@ -870,7 +872,7 @@ followApi.apply(makeSlotCtx(followRegs, (keys, fn) => {
   }
 }))
 const followT = (key, params) => {
-  const dict = { ...quotaDict, 'balance': '余额 {amount}', 'card.balanceTitle': '📊 账户余额' }
+  const dict = { ...quotaDict, 'balance': '余额 {amount}', 'card.balanceTitle': '账户余额' }
   let out = dict[key] ?? key
   for (const [k, v] of Object.entries(params ?? {})) out = out.replaceAll('{' + k + '}', String(v))
   return out
@@ -1038,7 +1040,7 @@ customMetricApi.apply(makeSlotCtx(customMetricRegs, (keys, fn) => {
 const CustomMetricComp = slotOf(customMetricRegs, 'conversation.composer.dock').comp
 const customMetricT = (key, params) => {
   const dict = {
-    'quota.cardTitleCustom': '🎯 额度用量',
+    'quota.cardTitleCustom': '额度用量',
     'quota.remaining': '剩余 {percent}',
     'quota.resets': '{time} 重置',
     'quota.valueTotal': '剩余 {value} / {total} {unit}',
@@ -1046,7 +1048,7 @@ const customMetricT = (key, params) => {
     'quota.errorCustom': '【额度用量】异常: {error}',
     'btn.refreshCustom': '点击立即刷新额度',
     'btn.refreshingCustom': '正在刷新额度...',
-    'card.sessionHintCustom': '💡 本会话按设置单价估算，实际扣减以所选套餐/额度为准。',
+    'card.sessionHintCustom': '本会话按设置单价估算，实际扣减以所选套餐/额度为准。',
   }
   if (dict[key] !== undefined) {
     let out = dict[key]
@@ -1061,14 +1063,14 @@ await new Promise((r) => setTimeout(r, 400))
 const htmlCustomMetric = renderToStaticMarkup(ReactMock.createElement(CustomMetricComp, customMetricProps))
 if (!htmlCustomMetric.includes('剩余额度 25%')) throw new Error('custom metric readout missing')
 if (!htmlCustomMetric.includes('Custom Metric · 剩余额度 25%')) throw new Error('custom metric source name missing from readout')
-if (!htmlCustomMetric.includes('🎯 Custom Metric')) throw new Error('custom metric source name missing from card title')
+if (!htmlCustomMetric.includes('Custom Metric')) throw new Error('custom metric source name missing from card title')
 if (!htmlCustomMetric.includes('账户余额 0 CNY')) throw new Error('zero scalar metric must remain visible')
 if (!htmlCustomMetric.includes('透支额度 -20%')) throw new Error('negative metric percentage must not be clamped to zero')
 if (htmlCustomMetric.includes('透支额度 0%')) throw new Error('negative metric percentage must not render as zero')
 if (htmlCustomMetric.includes('额度用量不可用')) throw new Error('zero scalar metric must not be marked unavailable')
 if (!htmlCustomMetric.includes('● 告急')) throw new Error('zero scalar metric should render a critical status badge')
 if (!htmlCustomMetric.includes('dshqb_quota_rows')) throw new Error('custom metric quota rows missing')
-if (!htmlCustomMetric.includes('2026/8/17 08:00:00 重置') && !htmlCustomMetric.includes('2026/8/17 00:00:00 重置')) throw new Error('custom metric reset time missing')
+assert.ok(htmlCustomMetric.includes(new Date('2026-08-17T00:00:00.000Z').toLocaleString() + ' 重置'))
 if (htmlCustomMetric.includes('dshqb_pricing_wrap')) throw new Error('DeepSeek pricing must be hidden for custom metric')
 dirSnap.current = { provider: 'unconfigured-provider', model: 'other-model' }
 const htmlUnconfiguredProvider = renderToStaticMarkup(ReactMock.createElement(CustomMetricComp, customMetricProps))
@@ -1276,14 +1278,28 @@ const accountHelpers = captured.factory((id) => {
   if (id === '@deepseek-ai/dsh-client-ui-primitives') return stubPrimitives(ReactMock)
   throw new Error('unexpected require: ' + id)
 })
+const errorRegs = []
+accountHelpers.apply(makeSlotCtx(errorRegs))
+const ErrorDock = slotOf(errorRegs, 'conversation.composer.dock').comp
+const renderError = () => renderToStaticMarkup(ReactMock.createElement(ErrorDock, props))
+installFetch(() => ({ ok: false, pricingEnabled: false, error: 'quota-request-failed' }))
+renderError()
+await accountHelpers.refresh()
+const failedCard = renderError()
+assert.match(failedCard, /<button class="dshqb_refresh"/)
+assert.match(failedCard, /dshqb_card_tokens/)
+assert.doesNotMatch(failedCard, /dshqb_cap|dshqb_warn_badge|dshqb_pricing_wrap|本会话消耗|无法计算|dshqb_card_val_main/)
 const signedOut = { kind: 'balance', ok: false, error: 'deepseek-account-signed-out' }
 const customRate = { cacheHit: 0, cacheMiss: 2, output: 0, schedules: [{ from: '2026-08-01T00:00:00Z', to: '2026-09-01T00:00:00Z', cacheHit: 0, cacheMiss: 0.5, output: 0 }] }
-const customConfig = { currency: 'CNY', prices: { custom: customRate }, providerPrices: { work: { custom: { cacheHit: 0, cacheMiss: 0.2, output: 0 } } } }
+const customConfig = { providerPricing: { work: true }, currency: 'CNY', prices: { custom: customRate }, providerPrices: { work: { custom: { cacheHit: 0, cacheMiss: 0.2, output: 0 } } } }
 const customTime = Date.parse(customRate.schedules[0].from)
 assert.equal(accountHelpers.resolveClientPriceInfo(customConfig, 'custom', customTime, 'personal').rate.cacheMiss, 0.5)
 assert.equal(accountHelpers.resolveClientPriceInfo(customConfig, 'custom', Date.parse(customRate.schedules[0].to), 'personal').rate.cacheMiss, 2)
 assert.equal(accountHelpers.resolveClientPriceInfo(customConfig, 'custom', customTime, 'work').rate.cacheMiss, 0.2)
 const tinyLegs = Array.from({ length: 100 }, () => ({ t: customTime, provider: 'work', model: 'custom', uncachedInput: 1, cacheRead: 0, cacheWrite: 0, output: 0 }))
+const mixedCost = accountHelpers.priceSession({ legs: [...tinyLegs, { ...tinyLegs[0], provider: 'sub', model: 'unknown' }] }, customConfig)
+assert.equal(mixedCost.unpriced, false)
+assert.deepEqual(mixedCost.models, ['work/custom'])
 assert.equal(accountHelpers.priceSession({ legs: tinyLegs }, customConfig).costByModel['work/custom'], 0.00002)
 assert.deepEqual(accountHelpers.snapshotModelPrice(customRate).schedules, customRate.schedules, 'dirty comparison must retain price periods')
 assert.deepEqual(accountHelpers.configToForm(customConfig).prices.custom.schedules, customRate.schedules, 'loading settings must retain price periods')

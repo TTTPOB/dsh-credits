@@ -51,13 +51,14 @@ window.__ModuleLoader__.load({
 				".dshqb_dot_danger{background-color:var(--dsw-alias-state-error-primary,#ef4444);box-shadow:0 0 0 2px rgba(239,68,68,0.2)}",
 				".dshqb_popover{position:absolute;bottom:calc(100% + 8px);left:50%;right:auto;z-index:9999;width:min(440px,calc(100vw - 24px));min-width:0;max-width:calc(100vw - 24px);background:var(--dsw-alias-bg-layer-1,var(--dsw-hovercard-bg,var(--dsw-alias-surface-elevated,#ffffff)));border:1px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-secondary,rgba(128,128,128,0.2)));border-radius:10px;box-shadow:var(--dsw-shadow-lv3,0 12px 32px rgba(0,0,0,0.18));padding:clamp(10px,3cqi,14px) clamp(10px,3.4cqi,16px);display:flex;flex-direction:row;flex-wrap:wrap;align-items:stretch;gap:12px 16px;box-sizing:border-box;white-space:normal;text-align:left;color:var(--dsw-alias-label-primary);font-size:12px;font-size:clamp(11px,2.8cqi,12px);line-height:1.5;backdrop-filter:blur(16px);opacity:0;pointer-events:none;transform:translateX(-50%) translateY(6px);transition:opacity .18s cubic-bezier(0.16,1,0.3,1),transform .18s cubic-bezier(0.16,1,0.3,1);container-type:inline-size;container-name:dshqb-pop}",
 				".dshqb_popover::after{content:'';position:absolute;top:100%;left:0;right:0;height:12px;background:transparent}",
-				".dshqb_trigger:hover .dshqb_popover, .dshqb_popover:hover{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}",
+				".dshqb_trigger:focus-within .dshqb_popover, .dshqb_trigger:hover .dshqb_popover, .dshqb_popover:hover{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}",
 				".dshqb_col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}",
 				".dshqb_popover .dshqb_col{flex:1 1 188px}",
 				".dshqb_vsep{width:1px;background:var(--dsw-alias-separator-primary,var(--dsw-alias-border-l3,rgba(128,128,128,0.15)));align-self:stretch;margin:0 2px;flex:0 0 1px}",
 				"@container dshqb-pop (max-width:400px){.dshqb_vsep{display:none}.dshqb_popover .dshqb_col{flex:1 1 100%}}",
-				".dshqb_card_header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-weight:600;font-size:12px;font-size:clamp(11px,2.8cqi,12px);color:var(--dsw-alias-label-secondary)}",
-				".dshqb_card_title{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+				".dshqb_refresh{font:inherit;font-weight:500;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l2,#8886);border-radius:5px;padding:2px 7px;cursor:pointer;white-space:nowrap}.dshqb_refresh:hover{background:#8882}.dshqb_refresh:disabled{opacity:.6;cursor:wait}",
+				".dshqb_card_header{flex-wrap:wrap;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-weight:600;font-size:12px;font-size:clamp(11px,2.8cqi,12px);color:var(--dsw-alias-label-secondary)}",
+				".dshqb_card_title{min-width:0;flex:1 1 76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
 				".dshqb_card_badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-size:clamp(10px,2.4cqi,11px);font-weight:500;line-height:14px;flex-shrink:0;white-space:nowrap}",
 				".dshqb_card_badge_btn{cursor:pointer;border:none;font:inherit;font-size:11px;font-weight:500;line-height:14px}",
 				".dshqb_card_badge_btn:hover{filter:brightness(1.12)}",
@@ -694,6 +695,9 @@ window.__ModuleLoader__.load({
 			return { rate: undefined, source: "none" };
 		}
 		/** 用当前计价货币按每笔事件时间重算本会话; 不用 /query-credits 里“此刻”的 V4 单价。 */
+		function shouldPrice(payload, provider) {
+			return payload?.providerPricing?.[provider] ?? (payload?.pricingEnabled === true);
+		}
 		function priceSession(cost, payload) {
 			const currency = normalizePricingCurrency(payload?.currency ?? cost?.currency);
 			const cfg = {
@@ -724,6 +728,7 @@ window.__ModuleLoader__.load({
 			let total = 0;
 			let unpriced = false;
 			for (const leg of legs) {
+				if (!shouldPrice(payload, leg.provider)) continue;
 				const modelKey = leg.provider ? `${leg.provider}/${leg.model}` : leg.model;
 				const info = resolveClientPriceInfo(cfg, leg.model, Number(leg.t) || 0, leg.provider);
 				const prev = modelStatus[modelKey];
@@ -747,7 +752,7 @@ window.__ModuleLoader__.load({
 				costByModel: Object.fromEntries(Object.entries(costByModel).map(([key, value]) => [key, roundPrice(value)])),
 				modelStatus,
 				unpriced,
-				models: cost.models ?? [],
+				models: Object.keys(costByModel),
 				tokens: cost.tokens,
 				currency,
 				legs
@@ -901,7 +906,7 @@ window.__ModuleLoader__.load({
 			notifySpend();
 		}
 		function scheduleSpend() {
-			if (spendTimer !== null) return;
+			if (!spendStarted || spendTimer !== null) return;
 			spendTimer = setTimeout(() => {
 				spendTimer = null;
 				if (document.hidden) return;
@@ -944,9 +949,9 @@ window.__ModuleLoader__.load({
 		const zh = {
 			"settings.thresholdDangerTitle": "告急阈值：{value}",
 			"settings.thresholdWarningTitle": "预警阈值：{value}",
-			"settings.thresholdDangerLegend": "🔴 告急线",
-			"settings.thresholdWarningLegend": "🟡 预警线",
-			"settings.thresholdSuccessLegend": "🟢 充足区间",
+			"settings.thresholdDangerLegend": "告急线",
+			"settings.thresholdWarningLegend": "预警线",
+			"settings.thresholdSuccessLegend": "充足区间",
 			"settings.currencyCny": "CNY (人民币 ¥)",
 			"settings.currencyUsd": "USD (美元 $)",
 			"settings.defaultQuotaName": "{name} 额度",
@@ -1006,30 +1011,38 @@ window.__ModuleLoader__.load({
 			"tpsEstimatedTitle": "生成中：按流式字符数估算的实时速度，本步结束后会换成官方精确值",
 			"tpsPendingTitle": "当前步骤生成中，显示的是上一步的速度",
 			"tpsExactTitle": "本步平均输出速度（官方 usage 口径）",
-			"card.balanceTitle": "📊 账户余额",
-			"card.sessionTitle": "⚡ 本会话消耗",
+			"card.refresh": "刷新",
+			"card.refreshing": "刷新中…",
+			"card.usage": "本会话用量",
+			"settings.pricingEnabled": "默认计算价格",
+			"settings.pricingHint": "关闭后只计算单独启用的渠道。额度查询和 Token 统计不受影响。",
+			"settings.override": "当前渠道计价",
+			"settings.inherit": "跟随默认",
+			"settings.on": "启用",
+			"settings.off": "关闭",
+			"card.balanceTitle": "账户余额",
+			"card.sessionTitle": "本会话消耗",
 			"card.total": "总额: ",
 			"card.wallet": "{currency} 钱包",
 			"card.topup": "充值 {amount}",
 			"card.granted": "赠送 {amount}",
 			"card.updated": "更新于 {time} · 每 {interval} 刷新",
-			"card.refreshHint": "💡 点击状态灯或卡片上的状态/百分比可立即刷新",
 			"card.tokens": "Token: 输入 {input} · 输出 {output}",
 			"card.tokensHit": "命中: {hit} ({hitRate}%)",
 			"card.noCost": "本会话暂未产生消耗",
-			"card.pricingHint": "💡 计价规则与单价请见右侧 [?]",
+			"card.pricingHint": "计价规则与单价请见右侧 [?]",
 			"model.fallbackPrice": "未找到该模型的官方定价，已回退为 {model} 的默认定价估算",
 			"model.noPrice": "未找到该模型的定价，金额无法计算",
 			"model.cannotCompute": "无法计算",
-			"tariff.peak": "梁文峰时刻",
-			"tariff.offPeak": "梁文谷时刻",
-			"tariff.peakTitle": "梁文峰时刻：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n梁文谷时刻：其余时段（含节假日、周末及调休补班周末）",
-			"tariff.offPeakTitle": "梁文峰时刻：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n梁文谷时刻：其余时段（含节假日、周末及调休补班周末）",
+			"tariff.peak": "高峰时段",
+			"tariff.offPeak": "低谷时段",
+			"tariff.peakTitle": "高峰时段：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n低谷时段：其余时段（含节假日、周末及调休补班周末）",
+			"tariff.offPeakTitle": "高峰时段：北京时间周一至周五（不含中国法定节假日）09:00–12:00、14:00–18:00\n低谷时段：其余时段（含节假日、周末及调休补班周末）",
 			"card.error": "【账户余额】异常: {error}",
 			/* OpenCode Go quota translations */
 			"quota.readout": "Go 额度 月 {monthly} · 周 {weekly} · 5h {rolling}",
 			"quota.readoutCustom": "{name} · {windows}",
-			"quota.cardTitle": "🧾 OpenCode Go 额度",
+			"quota.cardTitle": "OpenCode Go 额度",
 			"quota.remaining": "剩余 {percent}",
 			"quota.rolling": "5 小时滚动",
 			"quota.weekly": "每周",
@@ -1039,8 +1052,8 @@ window.__ModuleLoader__.load({
 			"quota.unavailable": "OpenCode Go 额度不可用",
 			"btn.refreshQuota": "点击立即刷新 OpenCode Go 额度",
 			"btn.refreshingQuota": "正在刷新 OpenCode Go 额度...",
-			"card.sessionHintQuota": "💡 本会话按设置单价估算，实际扣减以 Go 套餐窗口为准。",
-			"quota.cardTitleCustom": "🎯 额度用量",
+			"card.sessionHintQuota": "本会话按设置单价估算，实际扣减以 Go 套餐窗口为准。",
+			"quota.cardTitleCustom": "额度用量",
 			"quota.valueTotal": "剩余 {value} / {total} {unit}",
 			"quota.errorCustom": "【额度用量】异常: {error}",
 			"quota.unavailableCustom": "额度用量不可用",
@@ -1052,8 +1065,8 @@ window.__ModuleLoader__.load({
 			"quota.requestFailed": "额度接口请求失败，请稍后点击刷新重试",
 			"btn.refreshCustom": "点击立即刷新额度",
 			"btn.refreshingCustom": "正在刷新额度...",
-			"card.sessionHintCustom": "💡 本会话按设置单价估算，实际扣减以所选套餐/额度为准。",
-			"pricing.title": "📋 DeepSeek V4 定价参考",
+			"card.sessionHintCustom": "本会话按设置单价估算，实际扣减以所选套餐/额度为准。",
+			"pricing.title": "DeepSeek V4 定价参考",
 			"pricing.rateBadge": "每 1M tokens · {currency}",
 			"pricing.hit": "命中 {price}",
 			"pricing.miss": "未命中 {price}",
@@ -1102,9 +1115,9 @@ window.__ModuleLoader__.load({
 			"settings.currency": "计价货币",
 			"settings.currencyHint": "用于本会话估算与状态灯。",
 			"settings.currencyHintQuota": "保存后用于本会话与累计消耗估算。",
-			"settings.warning": "预警阈值 (黄灯 🟡)",
+			"settings.warning": "预警阈值 (黄灯)",
 			"settings.warningHint": "低于此值亮黄灯。",
-			"settings.danger": "告急阈值 (红灯 🔴)",
+			"settings.danger": "告急阈值 (红灯)",
 			"settings.dangerHint": "低于此值亮红灯。",
 			"settings.sliderHint": "拖动或点击轨道设置告急/预警线。",
 			"settings.serverInterval": "服务端查询间隔",
@@ -1263,8 +1276,8 @@ window.__ModuleLoader__.load({
 			"settings.sourceSaved": "额度源已保存并立即生效",
 			"settings.quotaSourceIdRequired": "请先填写额度源 ID。",
 			"settings.serverIntervalHintQuota": "后台查询真实用量的频率。",
-			"settings.warningPercent": "剩余额度预警阈值 (黄灯 🟡)",
-			"settings.dangerPercent": "剩余额度告急阈值 (红灯 🔴)",
+			"settings.warningPercent": "剩余额度预警阈值 (黄灯)",
+			"settings.dangerPercent": "剩余额度告急阈值 (红灯)",
 			"settings.warningHintQuota": "剩余低于此百分比亮黄灯。",
 			"settings.dangerHintQuota": "剩余低于此百分比亮红灯。",
 			"settings.serverIntervalHint": "后台查询真实余额的频率。",
@@ -1299,7 +1312,7 @@ window.__ModuleLoader__.load({
 			"settings.pricingCheckNew": "新增模型",
 			"settings.pricingCheckApply": "应用到草稿",
 			"settings.pricingCheckDismiss": "关闭",
-			"settings.addModel": "➕ 添加自定义模型",
+			"settings.addModel": "添加自定义模型",
 			"settings.addModelName": "模型名称 (如 deepseek-chat)",
 			"settings.addFillingPeak": "当前填写：高峰价",
 			"settings.peakMultiplier": "峰谷倍率",
@@ -1335,9 +1348,9 @@ window.__ModuleLoader__.load({
 		const en = {
 			"settings.thresholdDangerTitle": "Critical threshold: {value}",
 			"settings.thresholdWarningTitle": "Warning threshold: {value}",
-			"settings.thresholdDangerLegend": "🔴 Critical threshold",
-			"settings.thresholdWarningLegend": "🟡 Warning threshold",
-			"settings.thresholdSuccessLegend": "🟢 Sufficient range",
+			"settings.thresholdDangerLegend": "Critical threshold",
+			"settings.thresholdWarningLegend": "Warning threshold",
+			"settings.thresholdSuccessLegend": "Sufficient range",
 			"settings.currencyCny": "CNY (Chinese yuan ¥)",
 			"settings.currencyUsd": "USD (US dollar $)",
 			"settings.defaultQuotaName": "{name} quota",
@@ -1397,18 +1410,26 @@ window.__ModuleLoader__.load({
 			"tpsEstimatedTitle": "Generating: live rate estimated from streamed characters; replaced by the official value when this step finishes",
 			"tpsPendingTitle": "Generating; showing the previous step's rate",
 			"tpsExactTitle": "Average output rate of the last step (official usage)",
-			"card.balanceTitle": "📊 Account Balance",
-			"card.sessionTitle": "⚡ Session Cost",
+			"card.refresh": "Refresh",
+			"card.refreshing": "Refreshing…",
+			"card.usage": "Session usage",
+			"settings.pricingEnabled": "Calculate cost by default",
+			"settings.pricingHint": "When off, only opted-in providers are priced. Quota and token counts are unaffected.",
+			"settings.override": "Provider pricing",
+			"settings.inherit": "Use default",
+			"settings.on": "On",
+			"settings.off": "Off",
+			"card.balanceTitle": "Account Balance",
+			"card.sessionTitle": "Session Cost",
 			"card.total": "Total: ",
 			"card.wallet": "{currency} wallet",
 			"card.topup": "Topped up {amount}",
 			"card.granted": "Granted {amount}",
 			"card.updated": "Updated {time} · Every {interval}",
-			"card.refreshHint": "💡 Click the status light or card status/percent to refresh",
 			"card.tokens": "Tokens: In {input} · Out {output}",
 			"card.tokensHit": "Cache hit: {hit} ({hitRate}%)",
 			"card.noCost": "No cost in this session yet",
-			"card.pricingHint": "💡 View pricing & rates via [?]",
+			"card.pricingHint": "View pricing & rates via [?]",
 			"model.fallbackPrice": "No exact price found for this model; estimated with the default {model} pricing",
 			"model.noPrice": "No pricing found for this model; the amount cannot be computed",
 			"model.cannotCompute": "Cannot compute",
@@ -1420,7 +1441,7 @@ window.__ModuleLoader__.load({
 			/* OpenCode Go quota translations */
 			"quota.readout": "Go quota M {monthly} · W {weekly} · 5h {rolling}",
 			"quota.readoutCustom": "{name} · {windows}",
-			"quota.cardTitle": "🧾 OpenCode Go Quota",
+			"quota.cardTitle": "OpenCode Go Quota",
 			"quota.remaining": "{percent} left",
 			"quota.rolling": "5h rolling",
 			"quota.weekly": "Weekly",
@@ -1430,8 +1451,8 @@ window.__ModuleLoader__.load({
 			"quota.unavailable": "OpenCode Go quota unavailable",
 			"btn.refreshQuota": "Click to refresh OpenCode Go quota",
 			"btn.refreshingQuota": "Refreshing OpenCode Go quota...",
-			"card.sessionHintQuota": "💡 Session cost uses configured prices; Go windows decide actual deductions.",
-			"quota.cardTitleCustom": "🎯 Quota Usage",
+			"card.sessionHintQuota": "Session cost uses configured prices; Go windows decide actual deductions.",
+			"quota.cardTitleCustom": "Quota Usage",
 			"quota.valueTotal": "{value} / {total} {unit} left",
 			"quota.errorCustom": "【Quota Usage】Error: {error}",
 			"quota.unavailableCustom": "Quota unavailable",
@@ -1443,8 +1464,8 @@ window.__ModuleLoader__.load({
 			"quota.requestFailed": "Quota request failed. Please click refresh to retry later.",
 			"btn.refreshCustom": "Click to refresh quota",
 			"btn.refreshingCustom": "Refreshing quota...",
-			"card.sessionHintCustom": "💡 Session cost uses configured prices; actual deductions depend on the selected plan.",
-			"pricing.title": "📋 DeepSeek V4 Pricing",
+			"card.sessionHintCustom": "Session cost uses configured prices; actual deductions depend on the selected plan.",
+			"pricing.title": "DeepSeek V4 Pricing",
 			"pricing.rateBadge": "Per 1M tokens · {currency}",
 			"pricing.hit": "Hit {price}",
 			"pricing.miss": "Miss {price}",
@@ -1493,9 +1514,9 @@ window.__ModuleLoader__.load({
 			"settings.currency": "Currency",
 			"settings.currencyHint": "For session estimates and the status light.",
 			"settings.currencyHintQuota": "Used for session and cumulative estimates after saving.",
-			"settings.warning": "Warning Threshold (Yellow 🟡)",
+			"settings.warning": "Warning Threshold (Yellow)",
 			"settings.warningHint": "Yellow below this value.",
-			"settings.danger": "Danger Threshold (Red 🔴)",
+			"settings.danger": "Danger Threshold (Red)",
 			"settings.dangerHint": "Red below this value.",
 			"settings.sliderHint": "Drag or click the track to set the lines.",
 			"settings.serverInterval": "Server Refresh Interval",
@@ -1653,8 +1674,8 @@ window.__ModuleLoader__.load({
 			"settings.sourceSaved": "Quota source saved and applied",
 			"settings.quotaSourceIdRequired": "Please enter a quota source ID.",
 			"settings.serverIntervalHintQuota": "How often the backend fetches usage.",
-			"settings.warningPercent": "Remaining quota warning threshold (Yellow 🟡)",
-			"settings.dangerPercent": "Remaining quota danger threshold (Red 🔴)",
+			"settings.warningPercent": "Remaining quota warning threshold (Yellow)",
+			"settings.dangerPercent": "Remaining quota danger threshold (Red)",
 			"settings.warningHintQuota": "Yellow below this remaining percent.",
 			"settings.dangerHintQuota": "Red below this remaining percent.",
 			"settings.serverIntervalHint": "How often the backend fetches the balance.",
@@ -1689,7 +1710,7 @@ window.__ModuleLoader__.load({
 			"settings.pricingCheckNew": "new model",
 			"settings.pricingCheckApply": "Apply to Draft",
 			"settings.pricingCheckDismiss": "Dismiss",
-			"settings.addModel": "➕ Add Custom Model",
+			"settings.addModel": "Add Custom Model",
 			"settings.addModelName": "Model Name (e.g. deepseek-chat)",
 			"settings.addFillingPeak": "Currently filling: peak",
 			"settings.peakMultiplier": "Off-peak multiplier",
@@ -1793,6 +1814,8 @@ window.__ModuleLoader__.load({
 			opencodeApiKey: "",
 			opencodeBaseUrl: "https://opencode.ai/zen/go/v1/usage",
 			prices: { ...DEFAULT_PRICES },
+			pricingEnabled: false,
+			providerPricing: {},
 			providerPrices: {},
 			defaultPrices: officialDefaultPrices("CNY"),
 			quotaSources: [],
@@ -1835,6 +1858,8 @@ window.__ModuleLoader__.load({
 				`    currency: ${config.currency}`
 			];
 			lines.push(`    prices: ${JSON.stringify(config.prices || {})}`);
+			lines.push(`    pricingEnabled: ${config.pricingEnabled === true}`);
+			if (Object.keys(config.providerPricing || {}).length) lines.push(`    providerPricing: ${JSON.stringify(config.providerPricing)}`);
 			if (Object.keys(config.providerPrices || {}).length) lines.push(`    providerPrices: ${JSON.stringify(config.providerPrices)}`);
 			lines.push(`    defaultPrices: ${JSON.stringify(config.defaultPrices || officialDefaultPrices(config.currency))}`);
 			return lines.join("\n");
@@ -1923,7 +1948,7 @@ window.__ModuleLoader__.load({
 							key: "fill_success"
 						})
 					]),
-					// 告急手柄 🔴
+					// 告急手柄
 					react.createElement("div", {
 						className: "dshqb_slider_handle dshqb_slider_handle_danger",
 						style: { left: pctDanger + "%" },
@@ -1934,9 +1959,9 @@ window.__ModuleLoader__.load({
 						key: "handle_danger",
 						title: t("settings.thresholdDangerTitle", { value: fmt(danger) })
 					}, [
-						react.createElement("span", { className: "dshqb_slider_badge", key: "badge" }, "🔴 " + fmt(danger))
+						react.createElement("span", { className: "dshqb_slider_badge", key: "badge" }, fmt(danger))
 					]),
-					// 预警手柄 🟡
+					// 预警手柄
 					react.createElement("div", {
 						className: "dshqb_slider_handle dshqb_slider_handle_warning",
 						style: { left: pctWarning + "%" },
@@ -1947,7 +1972,7 @@ window.__ModuleLoader__.load({
 						key: "handle_warning",
 						title: t("settings.thresholdWarningTitle", { value: fmt(warning) })
 					}, [
-						react.createElement("span", { className: "dshqb_slider_badge", key: "badge" }, "🟡 " + fmt(warning))
+						react.createElement("span", { className: "dshqb_slider_badge", key: "badge" }, fmt(warning))
 					])
 				]),
 				// 刻度说明
@@ -1988,6 +2013,8 @@ window.__ModuleLoader__.load({
 				opencodeApiKey: "",
 				opencodeBaseUrl: c.opencodeBaseUrl || "https://opencode.ai/zen/go/v1/usage",
 				prices: hydratePrices(loadedPrices, selectedCurrency),
+				pricingEnabled: c.pricingEnabled === true,
+				providerPricing: cloneSettings(c.providerPricing || {}),
 				providerPrices: cloneSettings(c.providerPrices || {}),
 				defaultPrices: c.defaultPrices ?? officialDefaultPrices(selectedCurrency),
 				quotaSources: Array.isArray(c.quotaSources) ? c.quotaSources.map((s) => cloneSettings(s)) : [],
@@ -2001,7 +2028,7 @@ window.__ModuleLoader__.load({
 		const CARD_KEYS = {
 			display: ["showDock", "dockLayout", "showCapsule", "showPopover", "showTps"],
 			quota: ["providerQuotas"],
-			pricing: ["currency", "prices", "providerPrices", "defaultPrices"]
+			pricing: ["pricingEnabled", "providerPricing", "currency", "prices", "providerPrices", "defaultPrices"]
 		};
 		const SECRET_FIELDS = ["apiKey", "opencodeApiKey"];
 		const SETTINGS_DRAFT_PREFIX = "dsh-credits.settingsDraft.";
@@ -2526,6 +2553,8 @@ window.__ModuleLoader__.load({
 					} else if (cardId === "pricing") {
 						payload.currency = String(merged.currency ?? "CNY").trim().toUpperCase();
 						payload.prices = { ...(merged.prices || {}) };
+						payload.pricingEnabled = merged.pricingEnabled === true;
+						payload.providerPricing = cloneSettings(merged.providerPricing || {});
 						payload.providerPrices = cloneSettings(merged.providerPrices || {});
 						payload.defaultPrices = { ...(merged.defaultPrices || officialDefaultPrices(merged.currency)) };
 					}
@@ -2552,7 +2581,7 @@ window.__ModuleLoader__.load({
 						setDrafts(nextDrafts);
 						showToast(t("settings.savedToast"));
 						void balanceStore.forceRefresh();
-						void spendStore.refresh();
+						if (spendStarted) void spendStore.refresh();
 					} else {
 						setFailedCard(cardId);
 					}
@@ -3264,11 +3293,28 @@ window.__ModuleLoader__.load({
 				key: "pricing"
 			}, [
 				react.createElement(FieldGrid, { key: "currency_grid" }, [
+					react.createElement(FieldRow, {
+						t, key: "pricing_default", wide: true, label: t("settings.pricingEnabled"), hint: t("settings.pricingHint"),
+						trailing: react.createElement(SwitchControl, {
+							label: t("settings.pricingEnabled"), checked: view.pricingEnabled === true, disabled: savingCard === "pricing",
+							onChange: (e) => patchCard("pricing", { pricingEnabled: e.target.checked })
+						})
+					}),
 					react.createElement(FieldRow, { t, key: "pricing_provider", wide: true, label: t("settings.pricingProvider"), hint: t("settings.pricingProviderHint") },
 						react.createElement("select", { className: "dshqb_select", value: pricingProvider, onChange: (e) => { setPricingProvider(e.target.value); setScheduleModel(""); } }, [
 							react.createElement("option", { value: "", key: "shared" }, t("settings.pricingShared")),
-							...[...new Set([...(view.dshProviders || []).map((provider) => provider.id), ...Object.keys(view.providerPrices || {})])].map((id) => react.createElement("option", { value: id, key: id }, id))
+							...[...new Set([...(view.dshProviders || []).map((provider) => provider.id), ...Object.keys(view.providerPricing || {}), ...Object.keys(view.providerPrices || {})])].map((id) => react.createElement("option", { value: id, key: id }, id))
 						])),
+					pricingProvider && react.createElement(FieldRow, { t, key: "provider_toggle", wide: true, label: t("settings.override") },
+						react.createElement("select", {
+							className: "dshqb_select", value: String(view.providerPricing?.[pricingProvider] ?? ""), disabled: savingCard === "pricing",
+							onChange: (e) => {
+								const providerPricing = { ...view.providerPricing };
+								if (!e.target.value) delete providerPricing[pricingProvider];
+								else providerPricing[pricingProvider] = e.target.value === "true";
+								patchCard("pricing", { providerPricing });
+							}
+						}, ["", "true", "false"].map((value, i) => react.createElement("option", { key: value, value }, t(["settings.inherit", "settings.on", "settings.off"][i]))))),
 					react.createElement(FieldRow, {
 						t,
 						key: "currency",
@@ -3901,10 +3947,11 @@ window.__ModuleLoader__.load({
 			const quotaSourceKind = quotaSourceView?.kind || (quotaSource === "opencode-go" ? "usage" : "balance");
 			const showDock = payload?.showDock !== false;
 			const dockLayout = normalizeDockLayout(payload?.dockLayout);
-			const showCapsule = payload?.showCapsule !== false;
+			const pricing = shouldPrice(payload, modelProvider || fallbackProvider);
+			const showCapsule = pricing && payload?.showCapsule !== false;
 			const showPopover = payload?.showPopover !== false;
 			const showTps = payload?.showTps !== false;
-			const cost = priceSession(rawCost, payload);
+			const cost = pricing ? priceSession(rawCost, payload) : undefined;
 			const rootRef = react.useRef(null);
 
 			// 峰谷切换不依赖额度接口轮询，避免跨过 09:00/12:00/14:00/18:00 后徽章滞后。
@@ -3935,6 +3982,10 @@ window.__ModuleLoader__.load({
 				void balanceStore.forceRefresh(quotaSource);
 			};
 
+			const refreshButton = react.createElement("button", {
+				type: "button", className: "dshqb_refresh", key: "refresh",
+				onClick: handleRefresh, disabled: isRefreshing
+			}, t(isRefreshing ? "card.refreshing" : "card.refresh"));
 			let balNode = null;
 			let leftCol = null;
 
@@ -3973,9 +4024,10 @@ window.__ModuleLoader__.load({
 					balNode = react.createElement("span", { className: "dshqb_amount", key: "bal" }, statusDot, readout);
 					leftCol = react.createElement("div", { className: "dshqb_col", key: "left" }, [
 						react.createElement("div", { className: "dshqb_card_header", key: "head" }, [
-							react.createElement("span", { className: "dshqb_card_title", key: "title" }, isOpenCodeGo ? t("quota.cardTitle") : "🧾 " + (info.name || quotaSource)),
+							react.createElement("span", { className: "dshqb_card_title", key: "title" }, isOpenCodeGo ? t("quota.cardTitle") : (info.name || quotaSource)),
 							react.createElement("span", { className: "dshqb_card_badges", key: "badges" }, [
-								tariffBadge,
+								pricing && tariffBadge,
+								refreshButton,
 								react.createElement(HoverTooltip, {
 									content: isRefreshing ? refreshingLabel : refreshLabel,
 									key: "badge_tip"
@@ -4020,7 +4072,6 @@ window.__ModuleLoader__.load({
 						),
 						react.createElement("div", { className: "dshqb_card_hint", key: "hint" }, [
 							react.createElement("div", { key: "time" }, t("card.updated", { time: formatClock(info.fetchedAt), interval: formatInterval(info.refreshIntervalMs ?? DEFAULT_POLL_MS, t) })),
-							react.createElement("div", { key: "tip" }, t("card.refreshHint"))
 						])
 					]);
 				} else if (quotaSourceKind === "usage") {
@@ -4040,7 +4091,7 @@ window.__ModuleLoader__.load({
 					}));
 					balNode = react.createElement("span", { className: "dshqb_error", key: "bal" }, statusDot, message);
 					leftCol = react.createElement("div", { className: "dshqb_col", key: "left" }, [
-						react.createElement("div", { className: "dshqb_card_header", key: "head" }, react.createElement("span", { className: "dshqb_card_title" }, isOpenCodeGo ? t("quota.cardTitle") : "🧾 " + (info.name || quotaSource))),
+						react.createElement("div", { className: "dshqb_card_header", key: "head" }, react.createElement("span", { className: "dshqb_card_title" }, isOpenCodeGo ? t("quota.cardTitle") : (info.name || quotaSource)), refreshButton),
 						react.createElement("div", { className: "dshqb_card_sub", key: "err" }, t(isOpenCodeGo ? "quota.error" : "quota.errorCustom", { error: quotaErrorMessage(info, t, message) }))
 					]);
 				} else if ((quotaSourceKind === "balance" || info.kind === "balance") && info.ok === true && Array.isArray(info.balances) && info.balances.length > 0) {
@@ -4065,9 +4116,10 @@ window.__ModuleLoader__.load({
 
 					leftCol = react.createElement("div", { className: "dshqb_col", key: "left" }, [
 						react.createElement("div", { className: "dshqb_card_header", key: "head" }, [
-							react.createElement("span", { className: "dshqb_card_title", key: "title" }, info.providerId ? "📊 " + balanceSourceName : t("card.balanceTitle")),
+							react.createElement("span", { className: "dshqb_card_title", key: "title" }, info.providerId ? balanceSourceName : t("card.balanceTitle")),
 							react.createElement("span", { className: "dshqb_card_badges", key: "badges" }, [
-								tariffBadge,
+								pricing && tariffBadge,
+								refreshButton,
 								react.createElement(HoverTooltip, {
 									content: isRefreshing ? t("btn.refreshing") : t("btn.refresh"),
 									key: "badge_tip"
@@ -4096,7 +4148,6 @@ window.__ModuleLoader__.load({
 						),
 						react.createElement("div", { className: "dshqb_card_hint", key: "hint" }, [
 							react.createElement("div", { key: "time" }, t("card.updated", { time: formatClock(info.fetchedAt), interval: formatInterval(info.refreshIntervalMs ?? DEFAULT_POLL_MS, t) })),
-							react.createElement("div", { key: "tip" }, t("card.refreshHint"))
 						])
 					]);
 				} else if ((quotaSourceKind === "metric" || info.kind === "metric") && info.ok === true && Array.isArray(info.metrics) && info.metrics.length > 0) {
@@ -4126,9 +4177,10 @@ window.__ModuleLoader__.load({
 					balNode = react.createElement("span", { className: "dshqb_amount", key: "bal" }, statusDot, readout);
 					leftCol = react.createElement("div", { className: "dshqb_col", key: "left" }, [
 						react.createElement("div", { className: "dshqb_card_header", key: "head" }, [
-							react.createElement("span", { className: "dshqb_card_title", key: "title" }, "🎯 " + customSourceName),
+							react.createElement("span", { className: "dshqb_card_title", key: "title" }, customSourceName),
 							react.createElement("span", { className: "dshqb_card_badges", key: "badges" }, [
-								tariffBadge,
+								pricing && tariffBadge,
+								refreshButton,
 								react.createElement(HoverTooltip, {
 									content: isRefreshing ? t("btn.refreshingCustom") : t("btn.refreshCustom"),
 									key: "badge_tip"
@@ -4177,7 +4229,6 @@ window.__ModuleLoader__.load({
 						),
 						react.createElement("div", { className: "dshqb_card_hint", key: "hint" }, [
 							react.createElement("div", { key: "time" }, t("card.updated", { time: formatClock(info.fetchedAt), interval: formatInterval(info.refreshIntervalMs ?? DEFAULT_POLL_MS, t) })),
-							react.createElement("div", { key: "tip" }, t("card.refreshHint"))
 						])
 					]);
 				} else {
@@ -4194,7 +4245,7 @@ window.__ModuleLoader__.load({
 					});
 					balNode = react.createElement("span", { className: "dshqb_error", key: "bal" }, statusDot, message);
 					leftCol = react.createElement("div", { className: "dshqb_col", key: "left" }, [
-						react.createElement("div", { className: "dshqb_card_header", key: "head" }, react.createElement("span", { className: "dshqb_card_title" }, isCustom || info.providerId ? "🎯 " + customSourceName : t("card.balanceTitle"))),
+						react.createElement("div", { className: "dshqb_card_header", key: "head" }, react.createElement("span", { className: "dshqb_card_title" }, isCustom || info.providerId ? customSourceName : t("card.balanceTitle")), refreshButton),
 						react.createElement("div", { className: "dshqb_card_sub", key: "err" }, isCustom ? t("quota.errorCustom", { error: quotaErrorMessage(info, t, message) }) : t("card.error", { error: quotaErrorMessage(info, t, message) }))
 					]);
 				}
@@ -4209,7 +4260,7 @@ window.__ModuleLoader__.load({
 				});
 				balNode = react.createElement("span", { className: "dshqb_error", key: "bal" }, statusDot, t("balanceError"));
 				leftCol = react.createElement("div", { className: "dshqb_col", key: "left" }, [
-					react.createElement("div", { className: "dshqb_card_header", key: "head" }, react.createElement("span", { className: "dshqb_card_title" }, t("card.balanceTitle"))),
+					react.createElement("div", { className: "dshqb_card_header", key: "head" }, react.createElement("span", { className: "dshqb_card_title" }, t("card.balanceTitle")), refreshButton),
 					react.createElement("div", { className: "dshqb_card_sub", key: "err" }, t("card.error", { error: balance.message }))
 				]);
 			}
@@ -4239,12 +4290,12 @@ window.__ModuleLoader__.load({
 				}, t("tps", { rate: formatTokensPerSecond(liveUsage.tokensPerSecond) }))
 				: null;
 
-			const rightCol = react.createElement("div", { className: "dshqb_col", key: "right" }, [
+			const rightCol = !pricing && !rawCost?.tokens ? null : react.createElement("div", { className: "dshqb_col", key: "right" }, [
 				react.createElement("div", { className: "dshqb_card_header", key: "head" }, [
-					react.createElement("span", { className: "dshqb_card_title", key: "title" }, t("card.sessionTitle")),
-					react.createElement("span", { className: "dshqb_card_val_main", key: "val" }, hasUsage ? sessionAmountText() : formatMoney(0, cost?.currency ?? "CNY"))
+					react.createElement("span", { className: "dshqb_card_title", key: "title" }, t(pricing ? "card.sessionTitle" : "card.usage")),
+					pricing && react.createElement("span", { className: "dshqb_card_val_main", key: "val" }, hasUsage ? sessionAmountText() : formatMoney(0, cost?.currency ?? "CNY"))
 				]),
-				hasUsage
+				!pricing ? null : hasUsage
 					? react.createElement("ul", { className: "dshqb_card_models", key: "models" },
 						(cost.models ?? []).map((m, i) => {
 							const status = cost.modelStatus?.[m];
@@ -4277,15 +4328,15 @@ window.__ModuleLoader__.load({
 					)
 					: react.createElement("div", { className: "dshqb_card_sub", key: "models" }, t("card.noCost")),
 				react.createElement("div", { className: "dshqb_card_hint", key: "hint" }, [
-					hasUsage
+					rawCost?.tokens
 						? (() => {
-							const totalInput = (cost.tokens?.uncachedInput ?? 0) + (cost.tokens?.cacheRead ?? 0) + (cost.tokens?.cacheWrite ?? 0);
-							const cacheHit = cost.tokens?.cacheRead ?? 0;
+							const totalInput = (rawCost.tokens?.uncachedInput ?? 0) + (rawCost.tokens?.cacheRead ?? 0) + (rawCost.tokens?.cacheWrite ?? 0);
+							const cacheHit = rawCost.tokens?.cacheRead ?? 0;
 							const hitRate = totalInput > 0 ? (cacheHit / totalInput * 100).toFixed(1) : "0.0";
 							return react.createElement("div", { className: "dshqb_card_tokens", key: "tok" }, [
 								react.createElement("div", { key: "main" }, t("card.tokens", {
 									input: formatTokens(totalInput),
-									output: formatTokens(cost.tokens?.output ?? 0)
+									output: formatTokens(rawCost.tokens?.output ?? 0)
 								})),
 								cacheHit > 0
 									? react.createElement("div", { className: "dshqb_card_hit", key: "hit" }, t("card.tokensHit", {
@@ -4296,14 +4347,14 @@ window.__ModuleLoader__.load({
 							]);
 						})()
 						: null,
-					react.createElement("div", { key: "tip" }, quotaSourceKind === "usage" ? t("card.sessionHintQuota") : quotaSourceKind === "metric" ? t("card.sessionHintCustom") : t("card.pricingHint"))
+					pricing && react.createElement("div", { key: "tip" }, quotaSourceKind === "usage" ? t("card.sessionHintQuota") : quotaSourceKind === "metric" ? t("card.sessionHintCustom") : t("card.pricingHint"))
 				])
 			]);
 
 
 			// 3. 定价策略 "?" 图标与毛玻璃卡片 (仅 DeepSeek 官方余额展示)
 			let pricingNode = null;
-			if (balance.status === "ok" && balance.payload !== null && quotaSourceKind === "balance") {
+			if (pricing && balance.status === "ok" && balance.payload !== null && quotaSourceKind === "balance") {
 				const payload = balance.payload;
 				const currency = typeof payload.currency === "string" ? payload.currency : "CNY";
 				const prices = payload.prices !== null && typeof payload.prices === "object" ? payload.prices : {};
@@ -4406,7 +4457,7 @@ window.__ModuleLoader__.load({
 				key: "popover"
 			}, [
 				leftCol,
-				react.createElement("div", { className: "dshqb_vsep", key: "vsep" }),
+				rightCol && react.createElement("div", { className: "dshqb_vsep", key: "vsep" }),
 				rightCol
 			]) : null;
 

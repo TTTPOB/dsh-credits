@@ -287,6 +287,7 @@ export const resolveModelPrice = (configOrGetter, model, timestamp = Date.now(),
 }
 
 export const priceBuckets = (cfg, model, buckets, timestamp = Date.now(), provider = '') => {
+  if (!(cfg.providerPricing?.[provider] ?? cfg.pricingEnabled)) return 0
   const price = resolveModelPrice(cfg, model, timestamp, provider)
   return ((buckets.uncachedInputTokens + buckets.cacheWriteTokens) * price.cacheMiss +
     buckets.cacheReadTokens * price.cacheHit +
