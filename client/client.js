@@ -827,7 +827,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function schedule() {
-			if (timer !== null) return;
+			if (!started || timer !== null) return;
 			timer = setTimeout(() => {
 				timer = null;
 				if (document.hidden) return; // 页面隐藏时暂停; 由 visibilitychange 恢复
@@ -4574,8 +4574,8 @@ window.__ModuleLoader__.load({
 			ctx.effect(() => {
 				const onVisibility = () => {
 					if (!document.hidden) {
-						refresh().then(schedule, schedule);
-						refreshSpend().then(scheduleSpend, scheduleSpend);
+						if (started) refresh().then(schedule, schedule);
+						if (spendStarted) refreshSpend().then(scheduleSpend, scheduleSpend);
 					}
 				};
 				document.addEventListener("visibilitychange", onVisibility);

@@ -1,7 +1,7 @@
 name: Verify and release
 on:
   push:
-    branches: [main, 'feat/**']
+    branches: [main, 'feat/**', 'phase4/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,9 +29,18 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v$(jq -r .version package.json)"
+          version="$(jq -r .version package.json)"
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          prerelease_flag=""
+          if [[ "$version" =~ -(rc|alpha|beta|pre)\. ]]; then
+            prerelease_flag="--prerelease"
+          fi
           asset=$(npm pack --silent)
           sha256sum "$asset" > SHA256SUMS
-          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "$tag" --notes 'Quota refresh and optional per-provider cost estimates.'
+          gh release create "$tag" --target "$GITHUB_SHA" --draft $prerelease_flag --title "$tag" --notes 'Clean up refresh loop, spend save timer, session projections, and client polling on bundle unload.'
           gh release upload "$tag" "$asset" SHA256SUMS
           gh release edit "$tag" --draft=false

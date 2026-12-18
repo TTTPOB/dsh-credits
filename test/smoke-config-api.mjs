@@ -147,6 +147,7 @@ const mockCtx = {
     }
     if (keys.includes('sessionProjections')) {
       const projCtx = {
+        effect: (f) => f(),
         sessionProjections: {
           register(proj) {
             assert.ok(proj.stateSchema, `${proj.key} must provide a Session v2 stateSchema`)

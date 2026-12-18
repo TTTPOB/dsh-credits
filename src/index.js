@@ -1713,8 +1713,10 @@ export function apply(ctx, config) {
   const legacyKeyRef = (field, entryId = ctx.fiber?.entry?.options?.id ?? name) =>
     quotaCredentialRef(`legacy:${ctx.get('profileContext')?.name ?? 'default'}:${entryId}:${field}`)
   let configWriteQueue = Promise.resolve()
+  let disposed = false
 
   ctx.on('internal/update', function (nextConfig) {
+    if (disposed) return
     PricesInput.parse(nextConfig.prices ?? {})
     z.record(z.string(), PricesInput).parse(nextConfig.providerPrices ?? {})
     this.config = nextConfig
@@ -1726,10 +1728,21 @@ export function apply(ctx, config) {
   const spendFolds = new Map()
   const spendFile = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'storages', 'dsh-credits-spend.json')
   let spendSaveTimer = null
+  const clearSpendSaveTimer = () => {
+    if (spendSaveTimer !== null) {
+      clearTimeout(spendSaveTimer)
+      spendSaveTimer = null
+    }
+  }
+  ctx.effect(() => () => {
+    disposed = true
+    clearSpendSaveTimer()
+  }, 'dsh-credits: lifecycle')
   const scheduleSaveSpend = () => {
-    if (spendSaveTimer !== null) return
+    if (disposed || spendSaveTimer !== null) return
     spendSaveTimer = setTimeout(() => {
       spendSaveTimer = null
+      if (disposed) return
       const sessions = {}
       for (const [sessionId, state] of spendFolds) sessions[sessionId] = state
       mkdir(dirname(spendFile), { recursive: true })
@@ -2473,7 +2486,10 @@ export function apply(ctx, config) {
       clearTimeout(loopTimer)
       loopTimer = null
     }
+    if (disposed) return
     const run = () => {
+      loopTimer = null
+      if (disposed) return
       const now = Date.now()
       const ids = getActiveRuntimeAdapterIds()
       const due = ids.filter((id) => {
@@ -2486,6 +2502,7 @@ export function apply(ctx, config) {
         return now - Number(cache.fetchedAt || 0) >= adapterRefreshInterval(id)
       })
       void Promise.all(due.map((id) => refreshOne(id))).then(() => {
+        if (disposed) return
         const allMissing = ids.length > 0 && ids.every((id) => {
           const cache = caches.get(id)
           return cache?.state === 'error' && (cache?.error === 'api-key-missing' || cache?.error === 'quota-credential-missing')
@@ -2500,7 +2517,10 @@ export function apply(ctx, config) {
   ctx.effect(() => {
     resetLoop()
     return () => {
-      if (loopTimer !== null) clearTimeout(loopTimer)
+      if (loopTimer !== null) {
+        clearTimeout(loopTimer)
+        loopTimer = null
+      }
     }
   }, 'dsh-credits: refresh loop')
 
@@ -3134,6 +3154,13 @@ export function apply(ctx, config) {
       }
       return true
     }
+    projectionCtx.effect(() => () => {
+      const previous = disposers
+      disposers = []
+      for (const dispose of previous) {
+        try { dispose() } catch { /* ignore teardown failures */ }
+      }
+    }, 'dsh-credits: session projections')
     mount()
   })
 }

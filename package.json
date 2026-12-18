@@ -1,6 +1,6 @@
 {
   "name": "dsh-credits",
-  "version": "0.4.5-fork1",
+  "version": "0.4.5-fork1-rc.1",
   "icon": "./assets/icon.svg",
   "description": "DeepSeek Harness 额度插件：按供应商展示内置套餐、余额或自定义 HTTP 额度，并提供模型计价、本会话估算与累计消耗",
   "keywords": [
@@ -28,11 +28,12 @@
   "exports": {
     ".": "./src/index.js",
     "./client": "./client/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
   "scripts": {
-    "test": "node test/smoke-projection.mjs && node test/smoke-config-api.mjs && node test/smoke-spend.mjs && node test/smoke-pricing-source.mjs && node test/smoke-client.mjs"
+    "test": "node test/smoke-projection.mjs && node test/smoke-config-api.mjs && node test/smoke-spend.mjs && node test/smoke-pricing-source.mjs && node test/smoke-client.mjs && node test/smoke-dispose.mjs"
   },
   "files": [
     "src",
