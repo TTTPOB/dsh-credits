@@ -41,6 +41,6 @@ jobs:
           fi
           asset=$(npm pack --silent)
           sha256sum "$asset" > SHA256SUMS
-          gh release create "$tag" --target "$GITHUB_SHA" --draft $prerelease_flag --title "$tag" --notes 'Clean up refresh loop, spend save timer, session projections, and client polling on bundle unload.'
+          gh release create "$tag" --target "$GITHUB_SHA" --draft $prerelease_flag --title "$tag" --notes 'Load cumulative spend only on demand, reuse unchanged session history, and fold usage in linear time.'
           gh release upload "$tag" "$asset" SHA256SUMS
           gh release edit "$tag" --draft=false
