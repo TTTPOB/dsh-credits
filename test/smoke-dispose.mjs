@@ -1,6 +1,6 @@
 /**
  * Bundle unload / hot-reload lifecycle cleanup smoke tests:
- * verifies host refresh loop, spend save timer, session projections,
+ * verifies host refresh loop, idle spend tracking, session projections,
  * and client balanceStore polling all stop cleanly on disposal.
  * Run: node test/smoke-dispose.mjs
  */
@@ -117,12 +117,9 @@ async function testHostDispose() {
   // 1. Both session projections must be registered.
   assert.equal(env.projections.length, 2, 'expected TPS and cost projections registered')
 
-  // 2. Schedule the 800ms spend save timer by emitting a live session event.
-  const sessionListeners = env.events.get('session/event') ?? []
-  assert.ok(sessionListeners.length > 0, 'expected session/event listener')
-  sessionListeners[0]({ id: 'sess-1' }, { type: 'turn/start', time: Date.now(), data: { turn: 0 } })
-  const spendTimer = nextFrameTimers.find((t) => t.ms === 800)
-  assert.ok(spendTimer && !spendTimer.cleared, 'expected pending spend save timer')
+  // 2. A disabled capsule must not install a spend listener or a save timer.
+  assert.equal(env.events.has('session/event'), false)
+  assert.equal(scheduled.size, 1, 'only quota refresh should be scheduled')
 
   // 3. Fire the initial 3000ms refresh loop timer so an async fetch is in flight.
   const loopTimer = nextFrameTimers.find((t) => t.ms === 3000)
@@ -132,10 +129,9 @@ async function testHostDispose() {
   await Promise.resolve()
   assert.equal(fetchCount, 1, 'expected one in-flight quota fetch')
 
-  // 4. Dispose while the fetch is still in flight and spend timer is pending.
+  // 4. Dispose while the fetch is still in flight.
   env.disposeAll()
   assert.equal(env.disposedProjections.length, 2, 'session projections must be disposed on unload')
-  assert.equal(spendTimer.cleared, true, 'spend save timer must be cleared on unload')
 
   // 5. Resolve the in-flight fetch after disposal; no new refresh loop timer may be scheduled.
   resolveInflight({

@@ -16,12 +16,13 @@
 import Schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import { homedir } from 'node:os'
-import { join, dirname } from 'node:path'
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { priceBuckets, officialV4ConfigPrices, normalizePricingCurrency, HOLIDAY_CALENDAR } from './pricing.js'
 import { buildPricingCandidates, fetchOfficialPricing } from './pricing-source.js'
-import { applySpendEvent, aggregateSpend, initSpendFold, resolveSpendRange, usageOfSettlement } from './spend.js'
+import { aggregateSpend, resolveSpendRange, usageOfSettlement } from './spend.js'
+import { createSpendHistory } from './spend-history.js'
 
 export { resolveModelPrice, resolveModelPriceInfo, familyModelFor } from './pricing.js'
 export const name = 'dsh-credits'
@@ -1714,6 +1715,7 @@ export function apply(ctx, config) {
     quotaCredentialRef(`legacy:${ctx.get('profileContext')?.name ?? 'default'}:${entryId}:${field}`)
   let configWriteQueue = Promise.resolve()
   let disposed = false
+  const spendHistory = createSpendHistory(ctx, getConfig)
 
   ctx.on('internal/update', function (nextConfig) {
     if (disposed) return
@@ -1721,119 +1723,15 @@ export function apply(ctx, config) {
     z.record(z.string(), PricesInput).parse(nextConfig.providerPrices ?? {})
     this.config = nextConfig
     runtimeConfig = { ...nextConfig, pricingEpoch: Number(runtimeConfig.pricingEpoch ?? 0) + 1 }
+    spendHistory.configChanged()
     resetLoop()
     void refresh()
   })
 
-  const spendFolds = new Map()
-  const spendFile = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'storages', 'dsh-credits-spend.json')
-  let spendSaveTimer = null
-  const clearSpendSaveTimer = () => {
-    if (spendSaveTimer !== null) {
-      clearTimeout(spendSaveTimer)
-      spendSaveTimer = null
-    }
-  }
   ctx.effect(() => () => {
     disposed = true
-    clearSpendSaveTimer()
+    spendHistory.stop()
   }, 'dsh-credits: lifecycle')
-  const scheduleSaveSpend = () => {
-    if (disposed || spendSaveTimer !== null) return
-    spendSaveTimer = setTimeout(() => {
-      spendSaveTimer = null
-      if (disposed) return
-      const sessions = {}
-      for (const [sessionId, state] of spendFolds) sessions[sessionId] = state
-      mkdir(dirname(spendFile), { recursive: true })
-        .then(() => writeFile(spendFile, JSON.stringify({ version: 1, savedAt: Date.now(), sessions })))
-        .catch(() => { /* 磁盘不可写时累计仍在内存中 */ })
-    }, 800)
-  }
-  const mergeSpendFold = (sessionId, incoming) => {
-    const key = String(sessionId)
-    const cur = spendFolds.get(key)
-    if (!cur) {
-      spendFolds.set(key, incoming)
-      return
-    }
-    const inheritedThrough = cur.inheritedThrough ?? incoming.inheritedThrough ?? -1
-    spendFolds.set(key, {
-      currentModel: cur.currentModel ?? incoming.currentModel,
-      currentProvider: cur.currentProvider ?? incoming.currentProvider,
-      inheritedThrough,
-      last: [cur.last, incoming.last].find((last) => last && Number(last.key) > inheritedThrough) ?? null,
-      samples: Object.fromEntries(Object.entries({ ...(incoming.samples ?? {}), ...(cur.samples ?? {}) })
-        .filter(([seq]) => Number(seq) > inheritedThrough)),
-    })
-  }
-  const ingestSessionEvents = (sessionId, events) => {
-    if (!sessionId) return
-    let state = initSpendFold()
-    for (const event of events ?? []) state = applySpendEvent(state, event)
-    spendFolds.set(String(sessionId), state)
-    scheduleSaveSpend()
-  }
-  const ingestLiveEvent = (session, event) => {
-    const id = session?.id ?? session?.header?.id
-    if (!id || !event) return
-    const key = String(id)
-    spendFolds.set(key, applySpendEvent(spendFolds.get(key) ?? initSpendFold(), event))
-    scheduleSaveSpend()
-  }
-  const allSpendSamples = () => {
-    const out = []
-    for (const [sessionId, state] of spendFolds) {
-      for (const sample of Object.values(state.samples ?? {})) out.push({ ...sample, sessionId })
-    }
-    return out
-  }
-
-  ctx.effect(() => {
-    const off = ctx.on('session/event', (session, event) => ingestLiveEvent(session, event), { global: true })
-    return typeof off === 'function' ? off : undefined
-  }, 'dsh-credits: spend live')
-
-  ctx.effect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const raw = JSON.parse(await readFile(spendFile, 'utf8'))
-        if (cancelled) return
-        for (const [sessionId, state] of Object.entries(raw.sessions ?? {})) {
-          if (state && typeof state === 'object') mergeSpendFold(sessionId, state)
-        }
-      } catch {
-        /* 首次运行没有落盘文件 */
-      }
-    })()
-    return () => { cancelled = true }
-  }, 'dsh-credits: spend hydrate')
-
-  ctx.inject(['sessionQuery'], (queryCtx) => {
-    queryCtx.effect(() => {
-      let cancelled = false
-      void (async () => {
-        try {
-          const records = await queryCtx.sessionQuery.listSessions()
-          for (const rec of records ?? []) {
-            if (cancelled) return
-            const id = rec.header?.id ?? rec.id
-            if (!id) continue
-            try {
-              const snap = await queryCtx.sessionQuery.readSession(id)
-              ingestSessionEvents(id, snap.events ?? [])
-            } catch {
-              /* 单会话回放失败不影响其它 */
-            }
-          }
-        } catch {
-          /* 列出会话失败时仍可从 live session/event 累计 */
-        }
-      })()
-      return () => { cancelled = true }
-    }, 'dsh-credits: spend backfill')
-  })
 
   const readPath = (value, path = []) => path.reduce((current, key) => current?.[key], value)
 
@@ -2894,6 +2792,7 @@ export function apply(ctx, config) {
               }
               const saved = await persistConfigPatch(patch)
               runtimeConfig = { ...nextConfig, ...(ctx.fiber?.config ?? saved), pricingEpoch: Number(nextConfig.pricingEpoch ?? 0) + 1 }
+              spendHistory.configChanged()
             }))
             // 单价在 view() 时动态读取 getConfig()，改价无需重挂投影；重挂反而会清空
             // 本会话的 TPS，并在宿主拒绝同 key 重注册时留下空注册。
@@ -3076,7 +2975,14 @@ export function apply(ctx, config) {
           res.end()
           return
         }
-        const agg = aggregateSpend(allSpendSamples(), getConfig(), window.from, window.to)
+        let samples
+        try {
+          samples = await spendHistory.samples()
+        } catch (error) {
+          sendJson(res, 503, { ok: false, error: 'spend-unavailable' })
+          return
+        }
+        const agg = aggregateSpend(samples, getConfig(), window.from, window.to, false)
         sendJson(res, 200, {
           ok: true,
           range: window.range,

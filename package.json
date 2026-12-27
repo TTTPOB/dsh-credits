@@ -33,7 +33,7 @@
     "./locale/*.json": "./locale/*.json"
   },
   "scripts": {
-    "test": "node test/smoke-projection.mjs && node test/smoke-config-api.mjs && node test/smoke-spend.mjs && node test/smoke-pricing-source.mjs && node test/smoke-client.mjs && node test/smoke-dispose.mjs"
+    "test": "node test/smoke-projection.mjs && node test/smoke-config-api.mjs && node test/smoke-spend.mjs && node test/smoke-spend-history.mjs && node test/smoke-pricing-source.mjs && node test/smoke-client.mjs && node test/smoke-dispose.mjs"
   },
   "files": [
     "src",

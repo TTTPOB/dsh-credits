@@ -104,10 +104,11 @@ export const resolveSpendRange = (range, fromValue, toValue, now = Date.now()) =
 
 export const initSpendFold = () => ({ currentModel: null, currentProvider: null, last: null, samples: {} })
 
+/** The fold owns its sample table. Only the latest state may be used after an update. */
 export const applySpendEvent = (state, event) => {
   // Fork seeds copy the parent's history; only calls after the inherited cut are new spend.
   if (event.type === 'session/end-seed' && event.data?.inherited === true) {
-    return { ...state, inheritedThrough: event.seq, last: null, samples: {} }
+    return { ...state, last: null, samples: {} }
   }
   let nextModel = state.currentModel
   let nextProvider = state.currentProvider
@@ -145,25 +146,18 @@ export const applySpendEvent = (state, event) => {
     return changedModel ? { ...state, currentModel: nextModel, currentProvider: nextProvider } : state
   }
 
-  return {
-    ...state,
-    currentModel: nextModel,
-    currentProvider: nextProvider,
-    last: { turn, step, key, model, provider },
-    samples: {
-      ...state.samples,
-      [key]: { t: Number(event.time) || 0, model, provider, buckets },
-    },
-  }
+  state.samples[key] = { t: Number(event.time) || 0, model, provider, buckets }
+  return { ...state, last: { turn, step, key, model, provider } }
 }
 
-export const foldSpendEvents = (events) => {
-  let state = initSpendFold()
+export const foldSpendState = (events, state = initSpendFold()) => {
   for (const event of events ?? []) state = applySpendEvent(state, event)
-  return Object.values(state.samples)
+  return state
 }
 
-export const aggregateSpend = (samples, cfg, from, to) => {
+export const foldSpendEvents = (events) => Object.values(foldSpendState(events).samples)
+
+export const aggregateSpend = (samples, cfg, from, to, includeSamples = true) => {
   const tokens = { uncachedInput: 0, cacheRead: 0, cacheWrite: 0, output: 0 }
   const costByModel = {}
   const sessionIds = new Set()
@@ -186,7 +180,7 @@ export const aggregateSpend = (samples, cfg, from, to) => {
     if (c > 0) costByModel[modelKey] = (costByModel[modelKey] ?? 0) + c
     if (sample.sessionId) sessionIds.add(sample.sessionId)
     calls += 1
-    inRange.push({ ...sample, cost: round6(c) })
+    if (includeSamples) inRange.push({ ...sample, cost: round6(c) })
   }
   return {
     cost: round6(cost),

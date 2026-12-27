@@ -59,8 +59,19 @@ const accountService = {
   },
 }
 
+let historyLists = 0
+const history = [{ type: 'session/end-seed', seq: 10, time: 1, data: { inherited: true } }]
 const mockCtx = {
   get(key) {
+    if (key === 'sessionPersistence') return {
+      async list() {
+        historyLists++
+        return [{ header: { id: 'old-fork' }, revision: String(history.length), eventCount: history.length }]
+      },
+      async open() {
+        return { read: async () => ({ events: history }), close() {} }
+      },
+    }
     if (key === 'configEditor') return editor
     if (key === 'deepseekAccount') return accountService
     if (key === 'credentials') {
@@ -256,7 +267,7 @@ const initialConfig = {
 }
 
 apply(mockCtx, initialConfig)
-listeners.get('session/event')({ id: 'old-fork' }, { type: 'session/end-seed', seq: 10, time: 1, data: { inherited: true } })
+assert.equal(listeners.has('session/event'), false, 'spend must not subscribe to every session event')
 
 // Helper: 模拟 HTTP 请求触发 handler
 function invokeRoute(path, method, body = null, query = '') {
@@ -300,9 +311,19 @@ function invokeRoute(path, method, body = null, query = '') {
 
 async function runTests() {
   await new Promise((resolve) => setTimeout(resolve, 50))
-  assert.equal((await invokeRoute('/query-credits/spend', 'GET', null, 'range=all')).data.calls, 0, 'hydrating an old cache must not restore inherited spend')
-  listeners.get('session/event')({ id: 'old-fork' }, { type: 'assistant/message', seq: 11, time: 1, data: { turn: 0, step: 0, usage: { inputTokens: 1, outputTokens: 0 } } })
-  assert.equal((await invokeRoute('/query-credits/spend', 'GET', null, 'range=all')).data.calls, 1)
+  const spend = () => invokeRoute('/query-credits/spend', 'GET', null, 'range=all')
+  assert.equal((await spend()).data.calls, 0)
+  assert.equal(historyLists, 0, 'a disabled request must not start history reads')
+  const savedPricing = await invokeRoute('/query-credits/config', 'POST', { providerPricing: { work: true } })
+  assert.equal(savedPricing.data.ok, true)
+  assert.equal(historyLists, 0, 'enabling pricing alone must not start a scan')
+  assert.equal((await spend()).data.calls, 0, 'old cache must not restore inherited spend')
+  assert.equal(historyLists, 1)
+  history.push({ type: 'assistant/message', seq: 11, time: 1, data: { turn: 0, step: 0, usage: { inputTokens: 1, outputTokens: 0 } } })
+  assert.equal((await spend()).data.calls, 1)
+  await invokeRoute('/query-credits/config', 'POST', { providerPricing: {} })
+  assert.equal((await spend()).data.calls, 0)
+  assert.equal(historyLists, 2, 'disabling pricing must stop history reads')
   assert.equal(await readFetchResponseBody(new Response('余额')), '余额')
   assert.equal((await readFetchResponseBody(new Response('a'.repeat(MAX_QUOTA_RESPONSE_BYTES)))).length, MAX_QUOTA_RESPONSE_BYTES)
   let oversizedCancelled = false
